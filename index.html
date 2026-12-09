@@ -278,6 +278,16 @@ html[dir="rtl"] .wf-badge{margin-left:0;margin-right:8px;}
 
 :focus-visible{outline:2px solid var(--red-dark);outline-offset:2px;}
 
+
+/* The loading illustration never blocks menu rendering or taps on regular visits. */
+.fm-intro{position:fixed;inset:0;z-index:5000;display:grid;place-items:center;pointer-events:none;visibility:hidden;background:#c02016}
+.fm-intro-visible{visibility:visible}
+.fm-intro video{height:100%;width:100%;object-fit:contain;pointer-events:none}
+.fm-intro-preview{pointer-events:auto}
+.fm-intro button{position:absolute;inset:auto max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) auto;min-height:44px;padding:.55rem .85rem;border:1px solid #fff0ce;border-radius:2rem;background:#7c2019;color:#fff9e6;font:700 13px system-ui,sans-serif;cursor:pointer}
+.fm-intro button:focus-visible{outline:3px solid #fff9e6;outline-offset:3px}
+@media(prefers-reduced-motion:reduce){.fm-intro{display:none!important}}
+
 </style>
 <script>
 /* FM-ANALYTICS-START
@@ -369,6 +379,61 @@ html[dir="rtl"] .wf-badge{margin-left:0;margin-right:8px;}
 </script>
 </head>
 <body>
+<script>
+(function () {
+  'use strict';
+  var preview = new URLSearchParams(location.search).get('intro') === '1';
+  var reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  if (reduced.matches) return;
+  var startTimer, failsafe, overlay, video, skip, previous, finished = false;
+  function onKey(e) { if (preview && e.key === 'Escape') finish(); }
+  function onMotion(e) { if (e.matches) finish(); }
+  function menuReady() { if (!preview) finish(); }
+  function finish() {
+    if (finished) return;
+    finished = true;
+    clearTimeout(startTimer); clearTimeout(failsafe);
+    reduced.removeEventListener('change',onMotion);
+    document.removeEventListener('fm-menu-ready',menuReady);
+    document.removeEventListener('keydown',onKey);
+    if (video) { video.pause(); video.removeAttribute('src'); video.load(); }
+    if (overlay) overlay.remove();
+    if (preview && previous && previous !== document.body && previous.isConnected) previous.focus();
+  }
+  function begin() {
+    if (finished || reduced.matches) return;
+    overlay = document.createElement('div');
+    overlay.className = 'fm-intro' + (preview ? ' fm-intro-preview fm-intro-visible' : '');
+    overlay.setAttribute('data-fm-intro','windsor-v1');
+    if (!preview) overlay.setAttribute('aria-hidden','true');
+    video = document.createElement('video');
+    video.muted = true; video.defaultMuted = true; video.playsInline = true;
+    video.setAttribute('muted',''); video.setAttribute('playsinline',''); video.setAttribute('aria-hidden','true');
+    video.poster = './assets/intro-windsor-v1.webp';
+    video.src = './assets/intro-windsor-v1.mp4';
+    video.addEventListener('error',finish,{once:true});
+    video.addEventListener('ended',finish,{once:true});
+    if (!preview) video.addEventListener('playing',function () { if (!finished) overlay.classList.add('fm-intro-visible'); },{once:true});
+    overlay.append(video);
+    if (preview) {
+      previous = document.activeElement;
+      skip = document.createElement('button'); skip.type = 'button';
+      skip.textContent = navigator.language.toLowerCase().startsWith('es') ? 'Saltar introducción' : 'Skip intro';
+      skip.addEventListener('click',finish);
+      document.addEventListener('keydown',onKey);
+      overlay.append(skip);
+    }
+    document.body.append(overlay);
+    if (skip) skip.focus({preventScroll:true});
+    failsafe = setTimeout(finish, preview ? 5500 : 1000);
+    var playback = video.play();
+    if (playback && playback.catch) playback.catch(function () { if (!preview) finish(); });
+  }
+  reduced.addEventListener('change',onMotion);
+  document.addEventListener('fm-menu-ready',menuReady,{once:true});
+  if (preview) begin(); else startTimer = setTimeout(begin,140);
+})();
+</script>
 
 <div class="menu-wrap">
   <div class="frame-rule"></div>
@@ -803,6 +868,7 @@ function updateLocalNote(){
 document.body.insertAdjacentHTML('afterbegin', pizzaIconSymbol());
 buildLangRow();
 renderAll();
+document.dispatchEvent(new Event('fm-menu-ready'));
 setupPageTabs();
 setupQrCode();
 
