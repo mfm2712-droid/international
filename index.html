@@ -280,10 +280,16 @@ html[dir="rtl"] .wf-badge{margin-left:0;margin-right:8px;}
 
 
 /* The loading illustration never blocks menu rendering or taps on regular visits. */
-.fm-intro{position:fixed;inset:0;z-index:5000;display:grid;place-items:center;pointer-events:none;visibility:hidden;background:#c02016}
+.fm-intro{position:fixed;inset:0;z-index:5000;display:grid;place-items:center;pointer-events:none;visibility:hidden;background:#461621}
 .fm-intro-visible{visibility:visible}
 .fm-intro video{height:100%;width:100%;object-fit:contain;pointer-events:none}
 .fm-intro-preview{pointer-events:auto}
+.fm-intro-opening{pointer-events:none;animation:fm-intro-open .63s cubic-bezier(.5,.02,.23,1) both}
+@keyframes fm-intro-open{
+  0%{clip-path:polygon(0 0,50% 0,50% 100%,50% 100%,50% 0,100% 0,100% 100%,0 100%);opacity:1}
+  70%{opacity:1}
+  100%{clip-path:polygon(0 0,0 0,0 100%,100% 100%,100% 0,100% 0,100% 100%,0 100%);opacity:.65}
+}
 .fm-intro button{position:absolute;inset:auto max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) auto;min-height:44px;padding:.55rem .85rem;border:1px solid #fff0ce;border-radius:2rem;background:#7c2019;color:#fff9e6;font:700 13px system-ui,sans-serif;cursor:pointer}
 .fm-intro button:focus-visible{outline:3px solid #fff9e6;outline-offset:3px}
 @media(prefers-reduced-motion:reduce){.fm-intro{display:none!important}}
@@ -385,10 +391,27 @@ html[dir="rtl"] .wf-badge{margin-left:0;margin-right:8px;}
   var preview = new URLSearchParams(location.search).get('intro') === '1';
   var reduced = matchMedia('(prefers-reduced-motion: reduce)');
   if (reduced.matches) return;
-  var startTimer, failsafe, overlay, video, skip, previous, finished = false;
-  function onKey(e) { if (preview && e.key === 'Escape') finish(); }
+  var startTimer, failsafe, overlay, video, skip, previous, finished = false, opening = false;
+  function onKey(e) { if (preview && e.key === 'Escape') reveal(); }
   function onMotion(e) { if (e.matches) finish(); }
-  function menuReady() { if (!preview) finish(); }
+  function menuReady() { if (!preview) reveal(); }
+  function reveal() {
+    if (finished || opening) return;
+    if (!overlay || !overlay.classList.contains('fm-intro-visible') || reduced.matches) return finish();
+    opening = true;
+    clearTimeout(failsafe);
+    video.pause();
+    if (skip) {
+      if (document.activeElement === skip) {
+        var firstLanguage = document.querySelector('.lang-chip');
+        if (firstLanguage) firstLanguage.focus({preventScroll:true});
+      }
+      skip.remove();
+    }
+    overlay.classList.add('fm-intro-opening');
+    overlay.addEventListener('animationend',finish,{once:true});
+    failsafe = setTimeout(finish,750);
+  }
   function finish() {
     if (finished) return;
     finished = true;
@@ -398,34 +421,34 @@ html[dir="rtl"] .wf-badge{margin-left:0;margin-right:8px;}
     document.removeEventListener('keydown',onKey);
     if (video) { video.pause(); video.removeAttribute('src'); video.load(); }
     if (overlay) overlay.remove();
-    if (preview && previous && previous !== document.body && previous.isConnected) previous.focus();
+    if (preview && !opening && previous && previous !== document.body && previous.isConnected) previous.focus({preventScroll:true});
   }
   function begin() {
     if (finished || reduced.matches) return;
     overlay = document.createElement('div');
     overlay.className = 'fm-intro' + (preview ? ' fm-intro-preview fm-intro-visible' : '');
-    overlay.setAttribute('data-fm-intro','windsor-v1');
+    overlay.setAttribute('data-fm-intro','international-v2');
     if (!preview) overlay.setAttribute('aria-hidden','true');
     video = document.createElement('video');
     video.muted = true; video.defaultMuted = true; video.playsInline = true;
     video.setAttribute('muted',''); video.setAttribute('playsinline',''); video.setAttribute('aria-hidden','true');
-    video.poster = './assets/intro-windsor-v1.webp';
-    video.src = './assets/intro-windsor-v1.mp4';
+    video.poster = './assets/intro-international.webp';
+    video.src = preview ? './assets/intro-international-hd.mp4' : './assets/intro-international.mp4';
     video.addEventListener('error',finish,{once:true});
-    video.addEventListener('ended',finish,{once:true});
-    if (!preview) video.addEventListener('playing',function () { if (!finished) overlay.classList.add('fm-intro-visible'); },{once:true});
+    video.addEventListener('ended',reveal,{once:true});
+    if (!preview) video.addEventListener('playing',function () { if (!finished && !opening) overlay.classList.add('fm-intro-visible'); },{once:true});
     overlay.append(video);
     if (preview) {
       previous = document.activeElement;
       skip = document.createElement('button'); skip.type = 'button';
       skip.textContent = navigator.language.toLowerCase().startsWith('es') ? 'Saltar introducción' : 'Skip intro';
-      skip.addEventListener('click',finish);
+      skip.addEventListener('click',reveal);
       document.addEventListener('keydown',onKey);
       overlay.append(skip);
     }
     document.body.append(overlay);
     if (skip) skip.focus({preventScroll:true});
-    failsafe = setTimeout(finish, preview ? 5500 : 1000);
+    failsafe = setTimeout(reveal, preview ? 8000 : 1000);
     var playback = video.play();
     if (playback && playback.catch) playback.catch(function () { if (!preview) finish(); });
   }
